@@ -1900,5 +1900,94 @@
 
     window.addEventListener('DOMContentLoaded', init);
   </script>
+  <script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+  import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyBy3DKOqDiqN3MlEzeViNFw_JV8xKnwSRA",
+    authDomain: "fitlog-sync-3ba64.firebaseapp.com",
+    projectId: "fitlog-sync-3ba64",
+    storageBucket: "fitlog-sync-3ba64.firebasestorage.app",
+    messagingSenderId: "67422608625",
+    appId: "1:67422608625:web:7a8930ce256f1fbf4b5d50"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const db = getFirestore(app);
+  const syncDocRef = doc(db, "fitlog_data", "my_secret_room_1234");
+
+  let isUpdatingFromCloud = false;
+  let lastSavedHash = "";
+
+  // 현재 기기의 localStorage 전체를 객체로 묶어 가져오기
+  function getAllLocalData() {
+    const data = {};
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && !k.startsWith("firebase:")) {
+        data[k] = localStorage.getItem(k);
+      }
+    }
+    return data;
+  }
+
+  // 다른 기기에서 수정한 내용을 실시간으로 받아와 반영
+  onSnapshot(syncDocRef, (snap) => {
+    if (!snap.exists()) return;
+    const remote = snap.data();
+    if (!remote || !remote.payload) return;
+
+    const remoteStr = remote.payload;
+    if (remoteStr === lastSavedHash) return;
+
+    try {
+      const parsed = JSON.parse(remoteStr);
+      isUpdatingFromCloud = true;
+      Object.keys(parsed).forEach((k) => {
+        localStorage.setItem(k, parsed[k]);
+      });
+      lastSavedHash = remoteStr;
+
+      // 화면을 자동으로 다시 그리는 함수가 있으면 실행
+      if (typeof render === "function") render();
+      else if (typeof renderCalendar === "function") renderCalendar();
+      else if (typeof init === "function") init();
+    } catch (e) {
+      console.error("동기화 불러오기 오류:", e);
+    } finally {
+      isUpdatingFromCloud = false;
+    }
+  });
+
+  // 내 기기에서 데이터가 바뀌면 자동으로 클라우드에 저장
+  async function pushToCloud() {
+    if (isUpdatingFromCloud) return;
+    const currentObj = getAllLocalData();
+    if (Object.keys(currentObj).length === 0) return;
+
+    const currentStr = JSON.stringify(currentObj);
+    if (currentStr === lastSavedHash) return;
+
+    lastSavedHash = currentStr;
+    try {
+      await setDoc(syncDocRef, {
+        payload: currentStr,
+        updatedAt: Date.now()
+      });
+    } catch (e) {
+      console.error("동기화 저장 오류:", e);
+    }
+  }
+
+  // localStorage.setItem이 호출될 때마다 자동 업로드 감지
+  const originalSetItem = localStorage.setItem;
+  localStorage.setItem = function(key, value) {
+    originalSetItem.apply(this, arguments);
+    if (!isUpdatingFromCloud && key && !key.startsWith("firebase:")) {
+      setTimeout(pushToCloud, 300);
+    }
+  };
+</script>
 </body>
 </html>
