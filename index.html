@@ -57,6 +57,42 @@
 
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* 길게 눌러 드래그 순서 변경 스타일 (모바일/데스크톱 공통) */
+    .dnd-handle {
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+      cursor: grab;
+    }
+    .dnd-handle:active {
+      cursor: grabbing;
+    }
+    .dnd-row {
+      -webkit-user-select: none;
+      user-select: none;
+      transition: transform 0.12s ease, box-shadow 0.12s ease, opacity 0.12s ease, border-color 0.12s ease;
+    }
+    .dnd-row.dnd-dragging {
+      opacity: 0.96;
+      transform: scale(1.02);
+      box-shadow: 0 12px 28px rgba(79, 70, 229, 0.28);
+      border-color: rgb(99 102 241) !important;
+      background-color: rgb(238 242 255) !important;
+      z-index: 40;
+      position: relative;
+    }
+    .dark .dnd-row.dnd-dragging {
+      background-color: rgb(30 27 75) !important;
+      border-color: rgb(129 140 248) !important;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+    }
+    .dnd-row.dnd-drop-before {
+      box-shadow: 0 -3px 0 0 rgb(79 70 229) !important;
+    }
+    .dnd-row.dnd-drop-after {
+      box-shadow: 0 3px 0 0 rgb(79 70 229) !important;
+    }
   </style>
 </head>
 <body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200">
@@ -359,6 +395,19 @@
         <!-- 2. 웨이트 부위 다중 선택 & 부위별 프리셋 원터치 체크 + 3대 운동 PR -->
         <div id="workoutSection" class="space-y-4 p-4 rounded-2xl bg-indigo-50/40 dark:bg-indigo-950/20 border border-indigo-100 dark:border-indigo-900/40">
 
+          <!-- 루틴 원터치 불러오기 -->
+          <div class="pb-3 border-b border-indigo-200/60 dark:border-indigo-900/50">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-extrabold text-indigo-900 dark:text-indigo-200">
+                <i class="fa-solid fa-layer-group mr-1 text-indigo-500"></i>저장된 루틴 원터치 불러오기
+              </span>
+              <button type="button" onclick="openSettingsModal('routines')" class="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline">
+                <i class="fa-solid fa-plus mr-0.5"></i>루틴 관리
+              </button>
+            </div>
+            <div id="quickRoutinesContainer" class="flex flex-wrap gap-2"></div>
+          </div>
+
           <!-- 부위 다중 선택 토글 버튼 -->
           <div>
             <div class="flex items-center justify-between mb-2">
@@ -378,7 +427,7 @@
               <span class="text-xs font-extrabold text-indigo-900 dark:text-indigo-200">
                 ✅ 부위별 운동 프리셋 원터치 체크
               </span>
-              <span class="text-[10px] font-semibold text-slate-500 dark:text-slate-400">체크 후 무게/횟수/세트 선택 입력</span>
+              <span class="text-[10px] font-semibold text-slate-500 dark:text-slate-400">체크 후 세트·무게·회 입력 (+ 세트 추가 시 직전 값 자동 복사)</span>
             </div>
             <div id="partPresetExercisesContainer" class="space-y-3"></div>
           </div>
@@ -477,13 +526,19 @@
           <p id="selectedMealsSummary" class="text-[11px] font-semibold text-slate-500 dark:text-slate-400"></p>
         </div>
 
-        <!-- 5. 영양제 원터치 체크 -->
-        <div class="p-4 rounded-2xl bg-purple-50/50 dark:bg-purple-950/20 border border-purple-100 dark:border-purple-900/40 space-y-2.5">
+        <!-- 5. 영양제 원터치 체크 (아침 / 점심 / 저녁) -->
+        <div class="p-4 rounded-2xl bg-purple-50/50 dark:bg-purple-950/20 border border-purple-100 dark:border-purple-900/40 space-y-3">
           <div class="flex items-center justify-between">
             <span class="text-xs font-extrabold text-purple-900 dark:text-purple-200">💊 영양제 원터치 체크</span>
             <button type="button" onclick="openSettingsModal('dietPresets')" class="text-[11px] font-bold text-purple-600 dark:text-purple-400 hover:underline">+ 프리셋 편집</button>
           </div>
+          <div class="flex gap-1.5 bg-white dark:bg-slate-900 p-1 rounded-xl border border-purple-100 dark:border-purple-900/50">
+            <button type="button" id="suppTabBreakfast" onclick="setSuppTab('breakfast')" class="flex-1 py-2 rounded-lg text-xs font-bold transition">아침</button>
+            <button type="button" id="suppTabLunch" onclick="setSuppTab('lunch')" class="flex-1 py-2 rounded-lg text-xs font-bold transition">점심</button>
+            <button type="button" id="suppTabDinner" onclick="setSuppTab('dinner')" class="flex-1 py-2 rounded-lg text-xs font-bold transition">저녁</button>
+          </div>
           <div id="suppPresetsContainer" class="flex flex-wrap gap-2"></div>
+          <p id="selectedSuppsSummary" class="text-[11px] font-semibold text-slate-500 dark:text-slate-400"></p>
         </div>
 
         <!-- 6. 음주 여부 & 메모 -->
@@ -535,6 +590,7 @@
       <div class="flex border-b border-slate-100 dark:border-slate-800 px-4 pt-2 gap-2 overflow-x-auto no-scrollbar">
         <button id="stab-goal" onclick="switchSettingsTab('goal')" class="px-3 py-2.5 text-xs font-bold border-b-2 transition whitespace-nowrap">목표 설정</button>
         <button id="stab-weightPresets" onclick="switchSettingsTab('weightPresets')" class="px-3 py-2.5 text-xs font-bold border-b-2 transition whitespace-nowrap">웨이트 프리셋</button>
+        <button id="stab-routines" onclick="switchSettingsTab('routines')" class="px-3 py-2.5 text-xs font-bold border-b-2 transition whitespace-nowrap">루틴 관리</button>
         <button id="stab-dietPresets" onclick="switchSettingsTab('dietPresets')" class="px-3 py-2.5 text-xs font-bold border-b-2 transition whitespace-nowrap">식단·영양제 프리셋</button>
         <button id="stab-data" onclick="switchSettingsTab('data')" class="px-3 py-2.5 text-xs font-bold border-b-2 transition whitespace-nowrap">백업·샘플·초기화</button>
       </div>
@@ -562,7 +618,7 @@
 
         <!-- 탭 2: 웨이트 부위별 프리셋 관리 -->
         <div id="spanel-weightPresets" class="hidden space-y-4">
-          <p class="text-xs text-slate-500 dark:text-slate-400">각 부위별로 자주 하는 운동 종목을 저장해 두면 상세 기록에서 체크박스 한 번으로 바로 기록할 수 있습니다.</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400">종목을 길게 누르거나(≡ 손잡이는 즉시) 드래그해 순서를 바꿀 수 있습니다. 변경된 순서는 자동으로 저장·동기화됩니다.</p>
           <!-- 부위 선택 서브 탭 -->
           <div id="presetPartTabs" class="flex flex-wrap gap-1.5"></div>
           <!-- 종목 추가 입력 -->
@@ -570,8 +626,49 @@
             <input id="newWeightPresetInput" type="text" placeholder="추가할 운동 종목 (예: 인클라인 덤벨 프레스)" class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold" onkeydown="if(event.key==='Enter') addWeightPreset()" />
             <button onclick="addWeightPreset()" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">추가</button>
           </div>
-          <!-- 현재 부위 종목 목록 -->
-          <div id="editWeightPresetsList" class="flex flex-wrap gap-2"></div>
+          <!-- 현재 부위 종목 목록 (순서 변경 가능) -->
+          <div id="editWeightPresetsList" class="space-y-2"></div>
+        </div>
+
+        <!-- 탭 2-2: 루틴 관리 (슈퍼세트/다중 부위 조합) -->
+        <div id="spanel-routines" class="hidden space-y-5">
+          <p class="text-xs text-slate-500 dark:text-slate-400">여러 부위 종목을 하나의 루틴으로 묶어 저장하면 기록 화면에서 한 번에 불러올 수 있습니다. 슈퍼세트는 <b>A1/A2</b>, <b>B1/B2</b>처럼 묶음 라벨을 지정해 보세요.</p>
+
+          <!-- 루틴 작성/수정 카드 -->
+          <div class="p-4 rounded-2xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-100 dark:border-indigo-900/50 space-y-3">
+            <div class="flex items-center justify-between">
+              <h4 id="routineFormTitle" class="text-xs font-extrabold text-indigo-800 dark:text-indigo-200">새 루틴 만들기</h4>
+              <button type="button" id="btnCancelRoutineEdit" onclick="resetRoutineForm()" class="hidden text-[11px] font-bold text-slate-500 hover:text-slate-700 dark:hover:text-slate-200">편집 취소</button>
+            </div>
+            <input id="routineNameInput" type="text" placeholder="루틴 이름 (예: 가슴+등 슈퍼세트, 상체 A)" class="w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold" />
+
+            <!-- 루틴에 종목 추가 -->
+            <div class="grid grid-cols-12 gap-2">
+              <select id="routinePartSelect" onchange="populateRoutineExerciseOptions()" class="col-span-4 sm:col-span-3 px-2.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold"></select>
+              <select id="routineExerciseSelect" class="col-span-8 sm:col-span-5 px-2.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold"></select>
+              <select id="routineSupersetSelect" class="col-span-6 sm:col-span-2 px-2 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold">
+                <option value="">묶음 없음</option>
+                <option value="A1">A1</option>
+                <option value="A2">A2</option>
+                <option value="B1">B1</option>
+                <option value="B2">B2</option>
+                <option value="C1">C1</option>
+                <option value="C2">C2</option>
+              </select>
+              <button type="button" onclick="addExerciseToDraftRoutine()" class="col-span-6 sm:col-span-2 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold">+ 추가</button>
+            </div>
+
+            <!-- 현재 편집 중인 루틴 종목 목록 -->
+            <div id="routineDraftItemsList" class="space-y-1.5"></div>
+
+            <button type="button" onclick="saveRoutine()" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold transition">루틴 저장하기</button>
+          </div>
+
+          <!-- 저장된 루틴 목록 -->
+          <div class="space-y-2.5">
+            <h4 class="text-xs font-extrabold text-slate-700 dark:text-slate-200">저장된 루틴</h4>
+            <div id="savedRoutinesList" class="space-y-2.5"></div>
+          </div>
         </div>
 
         <!-- 탭 3: 식단·영양제 프리셋 -->
@@ -650,7 +747,8 @@
       finalGoal: 82.0,
       weightPresets: JSON.parse(JSON.stringify(DEFAULT_WEIGHT_PRESETS)),
       mealPresets: ['닭가슴살 150g', '현미밥 100g', '프로틴 쉐이크', '샐러드', '일반식'],
-      suppPresets: ['크레아틴', '종합비타민', '오메가3', '비타민D', '마그네슘', '밀크씨슬']
+      suppPresets: ['크레아틴', '종합비타민', '오메가3', '비타민D', '마그네슘', '밀크씨슬'],
+      routines: []
     };
 
     // ==================== 앱 상태 ====================
@@ -670,14 +768,17 @@
     let selectedDateKey = null;
     let tempStatus = null;
     let tempParts = [];
-    // tempExerciseMap: { "가슴::벤치프레스": { checked: true, part: "가슴", name: "벤치프레스", kg: "80", reps: "8", sets: "4" } }
+    // tempExerciseMap: { "가슴::벤치프레스": { checked: true, part: "가슴", name: "벤치프레스", superset: "A1", setList: [{ set: 1, kg: "60", reps: "15" }] } }
     let tempExerciseMap = {};
     let activeMealTab = 'breakfast';
     let tempMeals = { breakfast: [], lunch: [], dinner: [] };
-    let tempSupps = [];
+    let activeSuppTab = 'breakfast';
+    let tempSupps = { breakfast: [], lunch: [], dinner: [] };
 
-    // 설정 모달 웨이트 프리셋 탭 선택 부위
+    // 설정 모달 웨이트 프리셋 탭 선택 부위 & 루틴 편집 상태
     let activePresetEditPart = '가슴';
+    let editingRoutineId = null;
+    let draftRoutineItems = [];
 
     // ==================== 유틸리티 ====================
     function formatDateKey(d) {
@@ -689,6 +790,88 @@
     }
     function getDayName(d) { return ['일','월','화','수','목','금','토'][d.getDay()]; }
     function exKey(part, name) { return `${part}::${name}`; }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    // 영양제 하위 호환 정규화 (기존 배열형 -> 아침/점심/저녁 객체형)
+    function normalizeSupps(rawSupps) {
+      if (Array.isArray(rawSupps)) {
+        return { breakfast: [...rawSupps], lunch: [], dinner: [] };
+      }
+      if (rawSupps && typeof rawSupps === 'object') {
+        return {
+          breakfast: Array.isArray(rawSupps.breakfast) ? [...rawSupps.breakfast] : [],
+          lunch: Array.isArray(rawSupps.lunch) ? [...rawSupps.lunch] : [],
+          dinner: Array.isArray(rawSupps.dinner) ? [...rawSupps.dinner] : []
+        };
+      }
+      return { breakfast: [], lunch: [], dinner: [] };
+    }
+
+    function countSupps(rawSupps) {
+      const s = normalizeSupps(rawSupps);
+      return s.breakfast.length + s.lunch.length + s.dinner.length;
+    }
+
+    // 세트 목록 하위 호환 정규화 (기존 kg/reps/sets -> setList)
+    function normalizeSetList(ex) {
+      if (ex && Array.isArray(ex.setList) && ex.setList.length > 0) {
+        return ex.setList.map((row, idx) => ({
+          set: (row.set !== undefined && row.set !== null && String(row.set).trim() !== '') ? row.set : (idx + 1),
+          kg: row.kg != null ? String(row.kg) : '',
+          reps: row.reps != null ? String(row.reps) : ''
+        }));
+      }
+      const kg = ex?.kg != null ? String(ex.kg) : '';
+      const reps = ex?.reps != null ? String(ex.reps) : '';
+      const setsNum = parseInt(ex?.sets, 10);
+      if (kg || reps || (Number.isFinite(setsNum) && setsNum > 0)) {
+        const count = Math.max(1, Math.min(20, Number.isFinite(setsNum) && setsNum > 0 ? setsNum : 1));
+        return Array.from({ length: count }, (_, idx) => ({ set: idx + 1, kg, reps }));
+      }
+      return [{ set: 1, kg: '', reps: '' }];
+    }
+
+    // 세트 · 무게 · 회 순서로 운동 요약 문자열 생성
+    function formatExerciseSpec(ex) {
+      const list = normalizeSetList(ex).filter(r => String(r.kg || '').trim() !== '' || String(r.reps || '').trim() !== '');
+      if (!list.length) {
+        const rawSets = Array.isArray(ex?.setList) ? ex.setList.length : (parseInt(ex?.sets, 10) || 0);
+        return rawSets > 0 ? `${rawSets}세트 완료` : '수행 완료';
+      }
+      const firstKg = String(list[0].kg ?? '').trim();
+      const firstReps = String(list[0].reps ?? '').trim();
+      const allSame = list.every(r => String(r.kg ?? '').trim() === firstKg && String(r.reps ?? '').trim() === firstReps);
+      if (allSame) {
+        return [
+          `${list.length}세트`,
+          firstKg ? `${firstKg}kg` : '',
+          firstReps ? `${firstReps}회` : ''
+        ].filter(Boolean).join(' · ');
+      }
+      return list.map((r, i) => {
+        const sNum = String(r.set ?? '').trim() || String(i + 1);
+        const parts = [`${sNum}세트`];
+        if (String(r.kg ?? '').trim()) parts.push(`${r.kg}kg`);
+        if (String(r.reps ?? '').trim()) parts.push(`${r.reps}회`);
+        return parts.join('·');
+      }).join(' / ');
+    }
+
+    function supersetBadgeClass(label) {
+      const key = String(label || '').charAt(0).toUpperCase();
+      if (key === 'A') return 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800';
+      if (key === 'B') return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800';
+      if (key === 'C') return 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300 border-sky-200 dark:border-sky-800';
+      return 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-200 dark:border-slate-700';
+    }
 
     let toastTimer;
     function showToast(msg) {
@@ -702,6 +885,191 @@
     function persist() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
       localStorage.setItem(META_KEY, JSON.stringify(meta));
+    }
+
+    // ==================== 길게 눌러 드래그 순서 변경 (삼성 인터넷/크롬 모바일 & 데스크톱 공통) ====================
+    function enableLongPressReorder(container, onReorder, options = {}) {
+      if (!container) return;
+      const LONG_PRESS_MS = options.longPressMs ?? 240;
+      const MOVE_CANCEL_PX = 10;
+
+      const items = () => Array.from(container.querySelectorAll('[data-dnd-idx]'));
+
+      items().forEach((row) => {
+        if (row.dataset.dndBound === '1') return;
+        row.dataset.dndBound = '1';
+
+        let holdTimer = null;
+        let isDragging = false;
+        let pointerId = null;
+        let startX = 0;
+        let startY = 0;
+        let fromIdx = -1;
+        let targetIdx = -1;
+        let placeAfter = false;
+
+        const clearIndicators = () => {
+          items().forEach((el) => {
+            el.classList.remove('dnd-drop-before', 'dnd-drop-after');
+          });
+        };
+
+        const cancelHold = () => {
+          if (holdTimer) {
+            clearTimeout(holdTimer);
+            holdTimer = null;
+          }
+        };
+
+        const beginDrag = (clientX, clientY) => {
+          if (isDragging) return;
+          isDragging = true;
+          fromIdx = Number(row.dataset.dndIdx);
+          targetIdx = fromIdx;
+          placeAfter = false;
+          row.classList.add('dnd-dragging');
+          if (navigator.vibrate) {
+            try { navigator.vibrate(20); } catch {}
+          }
+          updateDropTarget(clientY);
+        };
+
+        const updateDropTarget = (clientY) => {
+          clearIndicators();
+          const allRows = items();
+          let bestIdx = fromIdx;
+          let after = false;
+          for (let i = 0; i < allRows.length; i++) {
+            const el = allRows[i];
+            const rect = el.getBoundingClientRect();
+            const mid = rect.top + rect.height / 2;
+            if (clientY < mid) {
+              bestIdx = i;
+              after = false;
+              break;
+            }
+            bestIdx = i;
+            after = true;
+          }
+          targetIdx = bestIdx;
+          placeAfter = after;
+          const targetEl = allRows[targetIdx];
+          if (targetEl && targetEl !== row) {
+            targetEl.classList.add(placeAfter ? 'dnd-drop-after' : 'dnd-drop-before');
+          }
+        };
+
+        const finishDrag = (commit) => {
+          cancelHold();
+          if (isDragging) {
+            row.classList.remove('dnd-dragging');
+            clearIndicators();
+            if (commit && fromIdx >= 0 && targetIdx >= 0) {
+              let toIdx = placeAfter ? targetIdx + 1 : targetIdx;
+              if (fromIdx < toIdx) toIdx -= 1;
+              if (toIdx !== fromIdx && toIdx >= 0) {
+                onReorder(fromIdx, toIdx);
+              }
+            }
+          }
+          isDragging = false;
+          pointerId = null;
+          fromIdx = -1;
+          targetIdx = -1;
+          document.removeEventListener('touchmove', onTouchMove);
+          document.removeEventListener('touchend', onTouchEnd);
+          document.removeEventListener('touchcancel', onTouchCancel);
+          document.removeEventListener('pointermove', onPointerMove);
+          document.removeEventListener('pointerup', onPointerUp);
+          document.removeEventListener('pointercancel', onPointerCancel);
+        };
+
+        const shouldIgnoreTarget = (target) => {
+          return !!target.closest('button, input, select, textarea, a');
+        };
+
+        // --- Touch events (가장 안정적인 삼성 인터넷 Android 지원) ---
+        const onTouchMove = (e) => {
+          if (!e.touches || !e.touches.length) return;
+          const t = e.touches[0];
+          if (!isDragging) {
+            const dx = Math.abs(t.clientX - startX);
+            const dy = Math.abs(t.clientY - startY);
+            if (dx > MOVE_CANCEL_PX || dy > MOVE_CANCEL_PX) {
+              // 일반 스크롤 제스처로 판단하여 길게 누르기 취소
+              cancelHold();
+            }
+            return;
+          }
+          e.preventDefault();
+          updateDropTarget(t.clientY);
+        };
+        const onTouchEnd = () => finishDrag(true);
+        const onTouchCancel = () => finishDrag(false);
+
+        row.addEventListener('touchstart', (e) => {
+          if (e.touches.length !== 1) return;
+          if (shouldIgnoreTarget(e.target)) return;
+          const t = e.touches[0];
+          startX = t.clientX;
+          startY = t.clientY;
+          const onHandle = !!e.target.closest('.dnd-handle');
+          document.addEventListener('touchmove', onTouchMove, { passive: false });
+          document.addEventListener('touchend', onTouchEnd);
+          document.addEventListener('touchcancel', onTouchCancel);
+          if (onHandle) {
+            beginDrag(t.clientX, t.clientY);
+          } else {
+            holdTimer = setTimeout(() => beginDrag(startX, startY), LONG_PRESS_MS);
+          }
+        }, { passive: true });
+
+        // --- Pointer/Mouse events (데스크톱 Chrome / 갤럭시탭 마우스 지원) ---
+        const onPointerMove = (e) => {
+          if (e.pointerType === 'touch') return;
+          if (pointerId !== null && e.pointerId !== pointerId) return;
+          if (!isDragging) {
+            const dx = Math.abs(e.clientX - startX);
+            const dy = Math.abs(e.clientY - startY);
+            if (dx > MOVE_CANCEL_PX || dy > MOVE_CANCEL_PX) cancelHold();
+            return;
+          }
+          e.preventDefault();
+          updateDropTarget(e.clientY);
+        };
+        const onPointerUp = (e) => {
+          if (e.pointerType === 'touch') return;
+          finishDrag(true);
+        };
+        const onPointerCancel = (e) => {
+          if (e.pointerType === 'touch') return;
+          finishDrag(false);
+        };
+
+        row.addEventListener('pointerdown', (e) => {
+          if (e.pointerType === 'touch') return;
+          if (e.button !== 0) return;
+          if (shouldIgnoreTarget(e.target)) return;
+          pointerId = e.pointerId;
+          startX = e.clientX;
+          startY = e.clientY;
+          const onHandle = !!e.target.closest('.dnd-handle');
+          document.addEventListener('pointermove', onPointerMove, { passive: false });
+          document.addEventListener('pointerup', onPointerUp);
+          document.addEventListener('pointercancel', onPointerCancel);
+          if (onHandle) {
+            beginDrag(e.clientX, e.clientY);
+          } else {
+            holdTimer = setTimeout(() => beginDrag(startX, startY), LONG_PRESS_MS);
+          }
+        });
+
+        // 길게 누를 때 모바일 컨텍스트 메뉴 방지 (드래그 핸들 위에서만)
+        const handleEl = row.querySelector('.dnd-handle');
+        if (handleEl) {
+          handleEl.addEventListener('contextmenu', (e) => e.preventDefault());
+        }
+      });
     }
 
     // ==================== 초기화 ====================
@@ -723,7 +1091,8 @@
           meta = {
             ...DEFAULT_META,
             ...parsed,
-            weightPresets: { ...JSON.parse(JSON.stringify(DEFAULT_WEIGHT_PRESETS)), ...(parsed.weightPresets || {}) }
+            weightPresets: { ...JSON.parse(JSON.stringify(DEFAULT_WEIGHT_PRESETS)), ...(parsed.weightPresets || {}) },
+            routines: Array.isArray(parsed.routines) ? parsed.routines : []
           };
         }
       } catch { meta = JSON.parse(JSON.stringify(DEFAULT_META)); }
@@ -872,7 +1241,7 @@
 
         const numColor = dow === 0 ? 'text-rose-500' : dow === 6 ? 'text-blue-500' : 'text-slate-700 dark:text-slate-200';
         const hasMeals = data?.meals && (data.meals.breakfast?.length || data.meals.lunch?.length || data.meals.dinner?.length);
-        const hasSupps = data?.supps?.length > 0;
+        const hasSupps = countSupps(data?.supps) > 0;
 
         let html = `
           <div class="flex items-center justify-between w-full">
@@ -1021,8 +1390,9 @@
           });
           groupedHtml = Object.entries(grouped).map(([part, list]) => {
             const rows = list.map(item => {
-              const spec = [item.kg ? `${item.kg}kg` : '', item.reps ? `${item.reps}회` : '', item.sets ? `${item.sets}세트` : ''].filter(Boolean).join('×');
-              return `<div class="flex items-center justify-between text-[11px] gap-2"><span class="font-semibold text-slate-700 dark:text-slate-200 truncate">• ${item.name}</span><span class="font-bold text-indigo-600 dark:text-indigo-400 shrink-0">${spec || '완료'}</span></div>`;
+              const spec = formatExerciseSpec(item);
+              const ssBadge = item.superset ? `<span class="px-1 py-0.5 rounded border text-[9px] font-extrabold ${supersetBadgeClass(item.superset)} mr-1">${escapeHtml(item.superset)}</span>` : '';
+              return `<div class="flex flex-wrap items-center justify-between text-[11px] gap-x-2 gap-y-0.5"><span class="font-semibold text-slate-700 dark:text-slate-200 truncate">${ssBadge}• ${escapeHtml(item.name)}</span><span class="font-bold text-indigo-600 dark:text-indigo-400 text-[10px]">${escapeHtml(spec || '완료')}</span></div>`;
             }).join('');
             return `<div class="space-y-1"><span class="inline-block px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 border border-indigo-100 dark:border-indigo-900/50 text-[10px] font-extrabold text-indigo-700 dark:text-indigo-300">${part} (${list.length})</span>${rows}</div>`;
           }).join('');
@@ -1053,12 +1423,17 @@
       if (m.breakfast?.length) mLines.push(`아침: ${m.breakfast.join(', ')}`);
       if (m.lunch?.length) mLines.push(`점심: ${m.lunch.join(', ')}`);
       if (m.dinner?.length) mLines.push(`저녁: ${m.dinner.join(', ')}`);
-      const supps = e.supps || [];
+      const sp = normalizeSupps(e.supps);
+      const sLines = [];
+      if (sp.breakfast.length) sLines.push(`아침: ${sp.breakfast.join(', ')}`);
+      if (sp.lunch.length) sLines.push(`점심: ${sp.lunch.join(', ')}`);
+      if (sp.dinner.length) sLines.push(`저녁: ${sp.dinner.join(', ')}`);
+      const totalSuppsCount = countSupps(sp);
 
-      const dietHtml = (mLines.length || supps.length) ? `
+      const dietHtml = (mLines.length || sLines.length) ? `
         <div class="p-3 rounded-xl bg-sky-50/50 dark:bg-sky-950/20 border border-sky-100 dark:border-sky-900/40 space-y-1.5 text-[11px]">
-          ${mLines.length ? `<div class="space-y-0.5"><p class="font-bold text-sky-700 dark:text-sky-300">🍱 식단 체크</p>${mLines.map(l => `<p class="text-slate-600 dark:text-slate-300">${l}</p>`).join('')}</div>` : ''}
-          ${supps.length ? `<div class="${mLines.length ? 'pt-1 border-t border-sky-100 dark:border-sky-900/40' : ''}"><span class="font-bold text-purple-700 dark:text-purple-300">💊 영양제 (${supps.length})</span> <span class="text-slate-600 dark:text-slate-300">· ${supps.join(', ')}</span></div>` : ''}
+          ${mLines.length ? `<div class="space-y-0.5"><p class="font-bold text-sky-700 dark:text-sky-300">🍱 식단 체크</p>${mLines.map(l => `<p class="text-slate-600 dark:text-slate-300">${escapeHtml(l)}</p>`).join('')}</div>` : ''}
+          ${sLines.length ? `<div class="${mLines.length ? 'pt-1.5 border-t border-sky-100 dark:border-sky-900/40 ' : ''}space-y-0.5"><p class="font-bold text-purple-700 dark:text-purple-300">💊 영양제 체크 (${totalSuppsCount})</p>${sLines.map(l => `<p class="text-slate-600 dark:text-slate-300">${escapeHtml(l)}</p>`).join('')}</div>` : ''}
         </div>
       ` : '';
 
@@ -1269,7 +1644,7 @@
       tempStatus = d.status || null;
       tempParts = Array.isArray(d.parts) ? [...d.parts] : [];
 
-      // 기존 체크된 운동 종목 로드
+      // 기존 체크된 운동 종목 로드 (구버전 kg/reps/sets & 신버전 setList 호환)
       tempExerciseMap = {};
       if (Array.isArray(d.exercises)) {
         d.exercises.forEach(ex => {
@@ -1278,9 +1653,8 @@
             checked: true,
             part: ex.part,
             name: ex.name,
-            kg: ex.kg ?? '',
-            reps: ex.reps ?? '',
-            sets: ex.sets ?? ''
+            superset: ex.superset || '',
+            setList: normalizeSetList(ex)
           };
         });
       }
@@ -1314,8 +1688,9 @@
         lunch: [...(d.meals?.lunch || [])],
         dinner: [...(d.meals?.dinner || [])]
       };
-      tempSupps = [...(d.supps || [])];
+      tempSupps = normalizeSupps(d.supps);
       activeMealTab = 'breakfast';
+      activeSuppTab = 'breakfast';
 
       // 음주 & 메모
       document.getElementById('inputDrink').checked = !!d.drink;
@@ -1324,6 +1699,7 @@
       document.getElementById('inputMemo').value = d.memo ?? '';
 
       updateStatusButtons();
+      renderQuickRoutines();
       renderPartTags();
       renderPartPresetExercises();
       renderTodayWorkoutSummary();
@@ -1374,7 +1750,70 @@
       });
     }
 
-    // [핵심] 선택된 부위별 운동 프리셋 체크박스 목록 렌더링
+    // 저장된 루틴 원터치 불러오기 버튼 렌더링
+    function renderQuickRoutines() {
+      const c = document.getElementById('quickRoutinesContainer');
+      if (!c) return;
+      c.innerHTML = '';
+      const routines = Array.isArray(meta.routines) ? meta.routines : [];
+      if (!routines.length) {
+        c.innerHTML = '<span class="text-[11px] text-slate-400">저장된 루틴이 없습니다. 우측 [루틴 관리]에서 슈퍼세트·다중 부위 루틴을 만들어 보세요.</span>';
+        return;
+      }
+      routines.forEach(r => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 hover:bg-indigo-600 hover:text-white dark:hover:bg-indigo-600 text-indigo-700 dark:text-indigo-200 text-xs font-extrabold transition shadow-sm flex items-center gap-1.5';
+        const cnt = Array.isArray(r.items) ? r.items.length : 0;
+        btn.innerHTML = `<i class="fa-solid fa-play text-[9px]"></i><span>${escapeHtml(r.name)}</span><span class="opacity-70 text-[10px]">(${cnt})</span>`;
+        btn.onclick = () => applyRoutine(r.id);
+        c.appendChild(btn);
+      });
+    }
+
+    function applyRoutine(routineId) {
+      const r = (meta.routines || []).find(item => item.id === routineId);
+      if (!r || !Array.isArray(r.items) || !r.items.length) {
+        showToast('불러올 종목이 없는 루틴입니다.');
+        return;
+      }
+      tempStatus = 'workout';
+      updateStatusButtons();
+
+      r.items.forEach(item => {
+        if (!item.part || !item.name) return;
+        if (!tempParts.includes(item.part)) tempParts.push(item.part);
+        const k = exKey(item.part, item.name);
+        const existing = tempExerciseMap[k];
+        if (existing) {
+          existing.checked = true;
+          if (item.superset) existing.superset = item.superset;
+          if (!Array.isArray(existing.setList) || !existing.setList.length) {
+            existing.setList = [{ set: 1, kg: '', reps: '' }];
+          }
+        } else {
+          tempExerciseMap[k] = {
+            checked: true,
+            part: item.part,
+            name: item.name,
+            superset: item.superset || '',
+            setList: [{ set: 1, kg: '', reps: '' }]
+          };
+        }
+      });
+
+      renderPartTags();
+      renderPartPresetExercises();
+      renderTodayWorkoutSummary();
+      showToast(`"${r.name}" 루틴(${r.items.length}종목)을 불러왔습니다.`);
+    }
+
+    // 세트 번호 재정렬 헬퍼
+    function renumberSetList(list) {
+      list.forEach((row, idx) => { row.set = idx + 1; });
+    }
+
+    // [핵심] 선택된 부위별 운동 프리셋 체크박스 목록 렌더링 (세트 · 무게 · 회 순서, 자동 세트 번호 & 직전 값 복사)
     function renderPartPresetExercises() {
       const wrapper = document.getElementById('partPresetExercisesWrapper');
       const container = document.getElementById('partPresetExercisesContainer');
@@ -1390,30 +1829,39 @@
 
       tempParts.forEach(part => {
         const presetList = meta.weightPresets[part] || [];
+        // 루틴 등으로 추가되었지만 현재 프리셋 목록에 없는 체크된 종목도 유지 표시
+        const extraNames = Object.values(tempExerciseMap)
+          .filter(ex => ex.checked && ex.part === part && !presetList.includes(ex.name))
+          .map(ex => ex.name);
+        const displayList = [...presetList, ...extraNames];
+
         const card = document.createElement('div');
         card.className = 'bg-white dark:bg-slate-900 rounded-2xl border border-indigo-100 dark:border-indigo-900/50 p-3 space-y-2';
 
         const header = document.createElement('div');
         header.className = 'flex items-center justify-between';
-        const checkedCount = presetList.filter(name => tempExerciseMap[exKey(part, name)]?.checked).length;
+        const checkedCount = displayList.filter(name => tempExerciseMap[exKey(part, name)]?.checked).length;
         header.innerHTML = `
-          <span class="text-xs font-extrabold text-indigo-700 dark:text-indigo-300">${part} 운동 목록</span>
-          <span class="text-[11px] font-bold text-slate-400">${checkedCount} / ${presetList.length} 선택</span>
+          <span class="text-xs font-extrabold text-indigo-700 dark:text-indigo-300">${escapeHtml(part)} 운동 목록</span>
+          <span class="text-[11px] font-bold text-slate-400">${checkedCount} / ${displayList.length} 선택</span>
         `;
         card.appendChild(header);
 
-        if (!presetList.length) {
+        if (!displayList.length) {
           const empty = document.createElement('p');
           empty.className = 'text-xs text-slate-400 py-1';
           empty.textContent = '등록된 운동 프리셋이 없습니다. [부위별 종목 편집]에서 추가하세요.';
           card.appendChild(empty);
         } else {
           const listWrap = document.createElement('div');
-          listWrap.className = 'space-y-1.5';
+          listWrap.className = 'space-y-2';
 
-          presetList.forEach(name => {
+          displayList.forEach(name => {
             const k = exKey(part, name);
-            const state = tempExerciseMap[k] || { checked: false, part, name, kg: '', reps: '', sets: '' };
+            const state = tempExerciseMap[k] || { checked: false, part, name, superset: '', setList: [{ set: 1, kg: '', reps: '' }] };
+            if (!Array.isArray(state.setList) || !state.setList.length) {
+              state.setList = normalizeSetList(state);
+            }
 
             const row = document.createElement('div');
             row.className = 'rounded-xl border p-2.5 transition ' + (state.checked
@@ -1429,7 +1877,13 @@
             cb.className = 'w-5 h-5 accent-indigo-600 rounded cursor-pointer';
             cb.onchange = () => {
               if (cb.checked) {
-                tempExerciseMap[k] = { ...state, checked: true, part, name };
+                tempExerciseMap[k] = {
+                  ...state,
+                  checked: true,
+                  part,
+                  name,
+                  setList: (Array.isArray(state.setList) && state.setList.length) ? state.setList : [{ set: 1, kg: '', reps: '' }]
+                };
               } else {
                 tempExerciseMap[k] = { ...state, checked: false };
               }
@@ -1437,41 +1891,120 @@
               renderTodayWorkoutSummary();
             };
 
+            const nameWrap = document.createElement('span');
+            nameWrap.className = 'flex items-center gap-1.5 min-w-0';
+            if (state.superset) {
+              const ss = document.createElement('span');
+              ss.className = `px-1.5 py-0.5 rounded border text-[10px] font-extrabold shrink-0 ${supersetBadgeClass(state.superset)}`;
+              ss.textContent = state.superset;
+              nameWrap.appendChild(ss);
+            }
             const nameSpan = document.createElement('span');
-            nameSpan.className = 'text-xs sm:text-sm font-bold ' + (state.checked ? 'text-indigo-900 dark:text-indigo-200' : 'text-slate-700 dark:text-slate-300');
+            nameSpan.className = 'text-xs sm:text-sm font-bold truncate ' + (state.checked ? 'text-indigo-900 dark:text-indigo-200' : 'text-slate-700 dark:text-slate-300');
             nameSpan.textContent = name;
+            nameWrap.appendChild(nameSpan);
 
             topLine.appendChild(cb);
-            topLine.appendChild(nameSpan);
+            topLine.appendChild(nameWrap);
             row.appendChild(topLine);
 
-            // 체크되면 선택 사항: 무게(kg), 횟수(회), 세트 수(세트) 입력칸 표시
+            // 체크되면 세트 · 무게 · 회 행별 입력 UI 표시
             if (state.checked) {
-              const inputs = document.createElement('div');
-              inputs.className = 'grid grid-cols-3 gap-2 mt-2 pl-7';
+              const setsWrap = document.createElement('div');
+              setsWrap.className = 'mt-2.5 pl-1 sm:pl-7 space-y-1.5';
 
-              const makeInput = (field, placeholder, stepVal) => {
-                const wrap = document.createElement('div');
-                wrap.className = 'relative';
-                const inp = document.createElement('input');
-                inp.type = 'number';
-                if (stepVal) inp.step = stepVal;
-                inp.inputMode = 'decimal';
-                inp.placeholder = placeholder;
-                inp.value = state[field] ?? '';
-                inp.className = 'w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500';
-                inp.oninput = () => {
-                  tempExerciseMap[k][field] = inp.value;
+              // 컬럼 헤더 (세트 · 무게 · 회)
+              const colHeader = document.createElement('div');
+              colHeader.className = 'grid grid-cols-[52px_1fr_1fr_32px] gap-1.5 px-0.5 text-[10px] font-bold text-slate-500 dark:text-slate-400';
+              colHeader.innerHTML = '<span class="text-center">세트</span><span class="text-center">무게 (kg)</span><span class="text-center">회</span><span></span>';
+              setsWrap.appendChild(colHeader);
+
+              state.setList.forEach((setRow, sIdx) => {
+                const sLine = document.createElement('div');
+                sLine.className = 'grid grid-cols-[52px_1fr_1fr_32px] gap-1.5 items-center';
+
+                // 1) 세트 번호 입력 (자동 부여 + 자유 수정 가능)
+                const setInp = document.createElement('input');
+                setInp.type = 'number';
+                setInp.step = '1';
+                setInp.inputMode = 'numeric';
+                setInp.value = setRow.set ?? (sIdx + 1);
+                setInp.className = 'w-full px-1.5 py-1.5 rounded-lg bg-indigo-100/80 dark:bg-indigo-900/50 border border-indigo-200 dark:border-indigo-700 text-xs font-extrabold text-center text-indigo-800 dark:text-indigo-200 focus:outline-none focus:ring-2 focus:ring-indigo-500';
+                setInp.oninput = () => {
+                  tempExerciseMap[k].setList[sIdx].set = setInp.value;
                   renderTodayWorkoutSummary();
                 };
-                wrap.appendChild(inp);
-                return wrap;
-              };
 
-              inputs.appendChild(makeInput('kg', '무게(kg)', '0.5'));
-              inputs.appendChild(makeInput('reps', '횟수(회)', '1'));
-              inputs.appendChild(makeInput('sets', '세트', '1'));
-              row.appendChild(inputs);
+                // 2) 무게 (kg)
+                const kgInp = document.createElement('input');
+                kgInp.type = 'number';
+                kgInp.step = '0.5';
+                kgInp.inputMode = 'decimal';
+                kgInp.placeholder = '무게(kg)';
+                kgInp.value = setRow.kg ?? '';
+                kgInp.className = 'w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 text-xs font-bold text-center focus:outline-none focus:ring-2 focus:ring-indigo-500';
+                kgInp.oninput = () => {
+                  tempExerciseMap[k].setList[sIdx].kg = kgInp.value;
+                  renderTodayWorkoutSummary();
+                };
+
+                // 3) 횟수 (회)
+                const repsInp = document.createElement('input');
+                repsInp.type = 'number';
+                repsInp.step = '1';
+                repsInp.inputMode = 'numeric';
+                repsInp.placeholder = '횟수(회)';
+                repsInp.value = setRow.reps ?? '';
+                repsInp.className = 'w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 text-xs font-bold text-center focus:outline-none focus:ring-2 focus:ring-indigo-500';
+                repsInp.oninput = () => {
+                  tempExerciseMap[k].setList[sIdx].reps = repsInp.value;
+                  renderTodayWorkoutSummary();
+                };
+
+                // 세트 삭제 버튼 (삭제 후 자동 재정렬)
+                const delBtn = document.createElement('button');
+                delBtn.type = 'button';
+                delBtn.title = '세트 삭제';
+                delBtn.textContent = '×';
+                delBtn.className = 'w-8 h-8 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 font-bold text-base leading-none flex items-center justify-center transition';
+                delBtn.onclick = () => {
+                  const arr = tempExerciseMap[k].setList;
+                  arr.splice(sIdx, 1);
+                  if (!arr.length) {
+                    arr.push({ set: 1, kg: '', reps: '' });
+                  } else {
+                    renumberSetList(arr);
+                  }
+                  renderPartPresetExercises();
+                  renderTodayWorkoutSummary();
+                };
+
+                sLine.appendChild(setInp);
+                sLine.appendChild(kgInp);
+                sLine.appendChild(repsInp);
+                sLine.appendChild(delBtn);
+                setsWrap.appendChild(sLine);
+              });
+
+              // + 세트 추가 버튼 (직전 세트의 무게 & 회 자동 복사, 세트 번호 자동 증가)
+              const addSetBtn = document.createElement('button');
+              addSetBtn.type = 'button';
+              addSetBtn.className = 'w-full py-1.5 rounded-lg border border-dashed border-indigo-300 dark:border-indigo-700 bg-white/70 dark:bg-slate-900/60 hover:bg-indigo-100/70 dark:hover:bg-indigo-900/40 text-[11px] font-extrabold text-indigo-700 dark:text-indigo-300 transition flex items-center justify-center gap-1';
+              addSetBtn.innerHTML = '<i class="fa-solid fa-plus text-[9px]"></i> 세트 추가 (직전 무게·회 자동 입력)';
+              addSetBtn.onclick = () => {
+                const arr = tempExerciseMap[k].setList;
+                const prev = arr.length ? arr[arr.length - 1] : { kg: '', reps: '' };
+                arr.push({
+                  set: arr.length + 1,
+                  kg: prev.kg ?? '',
+                  reps: prev.reps ?? ''
+                });
+                renderPartPresetExercises();
+                renderTodayWorkoutSummary();
+              };
+              setsWrap.appendChild(addSetBtn);
+
+              row.appendChild(setsWrap);
             }
 
             listWrap.appendChild(row);
@@ -1513,15 +2046,12 @@
         .filter(([, list]) => list.length > 0)
         .map(([part, list]) => {
           const itemsHtml = list.map(ex => {
-            const spec = [
-              ex.kg ? `${ex.kg}kg` : '',
-              ex.reps ? `${ex.reps}회` : '',
-              ex.sets ? `${ex.sets}세트` : ''
-            ].filter(Boolean).join(' × ');
+            const spec = formatExerciseSpec(ex);
+            const ssBadge = ex.superset ? `<span class="px-1 py-0.5 rounded bg-amber-400/20 text-amber-300 text-[9px] font-extrabold mr-1">${escapeHtml(ex.superset)}</span>` : '';
             return `
-              <div class="flex items-center justify-between gap-2 bg-white/10 rounded-lg px-2.5 py-1.5">
-                <span class="font-semibold text-white truncate">${ex.name}</span>
-                <span class="text-amber-300 font-bold shrink-0 text-[11px]">${spec || '수행 완료'}</span>
+              <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 bg-white/10 rounded-lg px-2.5 py-1.5">
+                <span class="font-semibold text-white truncate">${ssBadge}${escapeHtml(ex.name)}</span>
+                <span class="text-amber-300 font-bold text-[10px]">${escapeHtml(spec || '수행 완료')}</span>
               </div>
             `;
           }).join('');
@@ -1599,11 +2129,21 @@
       document.getElementById('selectedMealsSummary').textContent = sum.length ? `선택됨: ${sum.join(' · ')}` : '선택된 식단이 없습니다.';
     }
 
+    function setSuppTab(tab) { activeSuppTab = tab; renderSuppUI(); }
     function renderSuppUI() {
+      ['breakfast', 'lunch', 'dinner'].forEach(t => {
+        const el = document.getElementById('suppTab' + t.charAt(0).toUpperCase() + t.slice(1));
+        if (!el) return;
+        el.className = 'flex-1 py-2 rounded-lg text-xs font-bold transition ' + (activeSuppTab === t
+          ? 'bg-purple-600 text-white shadow-sm'
+          : 'text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800');
+      });
+
       const c = document.getElementById('suppPresetsContainer');
       c.innerHTML = '';
+      const activeList = tempSupps[activeSuppTab] || [];
       meta.suppPresets.forEach(item => {
-        const checked = tempSupps.includes(item);
+        const checked = activeList.includes(item);
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.textContent = (checked ? '✓ ' : '') + item;
@@ -1611,11 +2151,20 @@
           ? 'bg-purple-600 text-white border-purple-600'
           : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-purple-200 dark:border-purple-800');
         btn.onclick = () => {
-          tempSupps = checked ? tempSupps.filter(x => x !== item) : [...tempSupps, item];
+          tempSupps[activeSuppTab] = checked
+            ? activeList.filter(x => x !== item)
+            : [...activeList, item];
           renderSuppUI();
         };
         c.appendChild(btn);
       });
+
+      const sum = [];
+      if (tempSupps.breakfast?.length) sum.push(`아침(${tempSupps.breakfast.length})`);
+      if (tempSupps.lunch?.length) sum.push(`점심(${tempSupps.lunch.length})`);
+      if (tempSupps.dinner?.length) sum.push(`저녁(${tempSupps.dinner.length})`);
+      const sumEl = document.getElementById('selectedSuppsSummary');
+      if (sumEl) sumEl.textContent = sum.length ? `선택됨: ${sum.join(' · ')}` : '선택된 영양제가 없습니다.';
     }
 
     function toggleDrinkInput() {
@@ -1633,13 +2182,24 @@
         ? []
         : Object.values(tempExerciseMap)
             .filter(ex => ex.checked && tempParts.includes(ex.part))
-            .map(ex => ({
-              part: ex.part,
-              name: ex.name,
-              kg: ex.kg ? String(ex.kg).trim() : '',
-              reps: ex.reps ? String(ex.reps).trim() : '',
-              sets: ex.sets ? String(ex.sets).trim() : ''
-            }));
+            .map(ex => {
+              const cleanedSets = normalizeSetList(ex).map((r, idx) => ({
+                set: String(r.set ?? '').trim() !== '' ? Number(r.set) : (idx + 1),
+                kg: String(r.kg ?? '').trim(),
+                reps: String(r.reps ?? '').trim()
+              }));
+              const lastSet = cleanedSets[cleanedSets.length - 1] || { kg: '', reps: '' };
+              const saved = {
+                part: ex.part,
+                name: ex.name,
+                setList: cleanedSets,
+                sets: String(cleanedSets.length),
+                kg: lastSet.kg,
+                reps: lastSet.reps
+              };
+              if (ex.superset) saved.superset = ex.superset;
+              return saved;
+            });
 
       const big3 = {
         bench: { kg: document.getElementById('inBenchKg').value ? Number(document.getElementById('inBenchKg').value) : null, reps: document.getElementById('inBenchReps').value ? Number(document.getElementById('inBenchReps').value) : null },
@@ -1682,18 +2242,20 @@
       document.getElementById('setStageGoal').value = meta.stageGoal ?? '';
       document.getElementById('setFinalGoal').value = meta.finalGoal ?? '';
       renderWeightPresetEditor();
+      initRoutineEditor();
       renderDietPresetEditor();
       switchSettingsTab(tab);
       openModal('settingsModal');
     }
 
     function switchSettingsTab(tab) {
-      ['goal', 'weightPresets', 'dietPresets', 'data'].forEach(t => {
+      ['goal', 'weightPresets', 'routines', 'dietPresets', 'data'].forEach(t => {
         document.getElementById(`spanel-${t}`).classList.toggle('hidden', t !== tab);
         document.getElementById(`stab-${t}`).className = 'px-3 py-2.5 text-xs font-bold border-b-2 transition whitespace-nowrap ' + (t === tab
           ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400'
           : 'border-transparent text-slate-500');
       });
+      if (tab === 'routines') initRoutineEditor();
     }
 
     function saveMilestones() {
@@ -1725,11 +2287,34 @@
       const list = document.getElementById('editWeightPresetsList');
       list.innerHTML = '';
       const arr = meta.weightPresets[activePresetEditPart] || [];
+      if (!arr.length) {
+        list.innerHTML = '<p class="text-xs text-slate-400 py-2">등록된 종목이 없습니다.</p>';
+        return;
+      }
       arr.forEach((name, idx) => {
-        const chip = document.createElement('span');
-        chip.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 text-xs font-bold border border-indigo-100 dark:border-indigo-900/50';
-        chip.innerHTML = `${name} <button type="button" class="text-indigo-400 hover:text-rose-500 text-sm leading-none ml-1" onclick="removeWeightPreset(${idx})">×</button>`;
-        list.appendChild(chip);
+        const row = document.createElement('div');
+        row.dataset.dndIdx = String(idx);
+        row.className = 'dnd-row flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-indigo-50/70 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/50';
+        row.innerHTML = `
+          <div class="flex items-center gap-2 min-w-0 flex-1">
+            <span class="dnd-handle w-7 h-8 rounded-lg flex items-center justify-center text-indigo-400 dark:text-indigo-400 text-sm font-black shrink-0" title="드래그하여 순서 변경">≡</span>
+            <span class="w-5 h-5 rounded-md bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-300 text-[10px] font-extrabold flex items-center justify-center shrink-0">${idx + 1}</span>
+            <span class="text-xs font-bold text-indigo-900 dark:text-indigo-100 truncate">${escapeHtml(name)}</span>
+          </div>
+          <button type="button" aria-label="삭제" onclick="removeWeightPreset(${idx})" class="w-8 h-8 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-base font-bold shrink-0 transition">×</button>
+        `;
+        list.appendChild(row);
+      });
+      enableLongPressReorder(list, (fromIdx, toIdx) => {
+        const targetArr = meta.weightPresets[activePresetEditPart];
+        if (!Array.isArray(targetArr)) return;
+        const [moved] = targetArr.splice(fromIdx, 1);
+        targetArr.splice(toIdx, 0, moved);
+        persist();
+        renderWeightPresetEditor();
+        if (document.getElementById('entryModal').classList.contains('flex')) {
+          renderPartPresetExercises();
+        }
       });
     }
 
@@ -1757,6 +2342,174 @@
       if (document.getElementById('entryModal').classList.contains('flex')) {
         renderPartPresetExercises();
       }
+    }
+
+    // ==================== 루틴 관리 (다중 부위 / 슈퍼세트) ====================
+    function initRoutineEditor() {
+      const partSel = document.getElementById('routinePartSelect');
+      if (!partSel) return;
+      const prevPart = partSel.value;
+      partSel.innerHTML = WORKOUT_PARTS.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('');
+      if (WORKOUT_PARTS.includes(prevPart)) partSel.value = prevPart;
+      populateRoutineExerciseOptions();
+      renderDraftRoutineItems();
+      renderSavedRoutinesList();
+    }
+
+    function populateRoutineExerciseOptions() {
+      const part = document.getElementById('routinePartSelect').value;
+      const exSel = document.getElementById('routineExerciseSelect');
+      const list = meta.weightPresets[part] || [];
+      if (!list.length) {
+        exSel.innerHTML = '<option value="">(등록된 종목 없음)</option>';
+        return;
+      }
+      exSel.innerHTML = list.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('');
+    }
+
+    function addExerciseToDraftRoutine() {
+      const part = document.getElementById('routinePartSelect').value;
+      const name = document.getElementById('routineExerciseSelect').value;
+      const superset = document.getElementById('routineSupersetSelect').value;
+      if (!part || !name) {
+        showToast('종목을 선택해 주세요.');
+        return;
+      }
+      if (draftRoutineItems.some(it => it.part === part && it.name === name)) {
+        showToast('이미 루틴에 포함된 종목입니다.');
+        return;
+      }
+      draftRoutineItems.push({ part, name, superset });
+      renderDraftRoutineItems();
+    }
+
+    function removeDraftRoutineItem(idx) {
+      draftRoutineItems.splice(idx, 1);
+      renderDraftRoutineItems();
+    }
+
+    function renderDraftRoutineItems() {
+      const c = document.getElementById('routineDraftItemsList');
+      if (!c) return;
+      c.innerHTML = '';
+      if (!draftRoutineItems.length) {
+        c.innerHTML = '<p class="text-[11px] text-slate-400 py-1.5 text-center">위에서 부위와 종목을 골라 [+ 추가]해 보세요.</p>';
+        return;
+      }
+      draftRoutineItems.forEach((it, idx) => {
+        const row = document.createElement('div');
+        row.dataset.dndIdx = String(idx);
+        row.className = 'dnd-row flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-indigo-100 dark:border-indigo-900/50';
+        const ssBadge = it.superset ? `<span class="px-1.5 py-0.5 rounded border text-[10px] font-extrabold shrink-0 ${supersetBadgeClass(it.superset)}">${escapeHtml(it.superset)}</span>` : '';
+        row.innerHTML = `
+          <div class="flex items-center gap-1.5 min-w-0 flex-1">
+            <span class="dnd-handle w-6 h-8 rounded-lg flex items-center justify-center text-slate-400 text-sm font-black shrink-0" title="드래그하여 순서 변경">≡</span>
+            ${ssBadge}
+            <span class="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold shrink-0">${escapeHtml(it.part)}</span>
+            <span class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(it.name)}</span>
+          </div>
+          <button type="button" aria-label="삭제" onclick="removeDraftRoutineItem(${idx})" class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-500 text-base font-bold shrink-0">×</button>
+        `;
+        c.appendChild(row);
+      });
+      enableLongPressReorder(c, (fromIdx, toIdx) => {
+        const [moved] = draftRoutineItems.splice(fromIdx, 1);
+        draftRoutineItems.splice(toIdx, 0, moved);
+        renderDraftRoutineItems();
+      });
+    }
+
+    function saveRoutine() {
+      const name = document.getElementById('routineNameInput').value.trim();
+      if (!name) { showToast('루틴 이름을 입력해 주세요.'); return; }
+      if (!draftRoutineItems.length) { showToast('루틴에 최소 1개 이상의 종목을 추가해 주세요.'); return; }
+
+      if (!Array.isArray(meta.routines)) meta.routines = [];
+      if (editingRoutineId) {
+        const idx = meta.routines.findIndex(r => r.id === editingRoutineId);
+        if (idx !== -1) {
+          meta.routines[idx] = { id: editingRoutineId, name, items: [...draftRoutineItems] };
+        }
+        showToast(`"${name}" 루틴이 수정되었습니다.`);
+      } else {
+        meta.routines.push({
+          id: 'r_' + Date.now(),
+          name,
+          items: [...draftRoutineItems]
+        });
+        showToast(`"${name}" 루틴이 저장되었습니다.`);
+      }
+
+      persist();
+      resetRoutineForm();
+      renderSavedRoutinesList();
+      if (document.getElementById('entryModal').classList.contains('flex')) {
+        renderQuickRoutines();
+      }
+    }
+
+    function editRoutine(routineId) {
+      const r = (meta.routines || []).find(item => item.id === routineId);
+      if (!r) return;
+      editingRoutineId = r.id;
+      document.getElementById('routineNameInput').value = r.name;
+      draftRoutineItems = (r.items || []).map(it => ({ ...it }));
+      document.getElementById('routineFormTitle').textContent = `루틴 수정 중: ${r.name}`;
+      document.getElementById('btnCancelRoutineEdit').classList.remove('hidden');
+      renderDraftRoutineItems();
+    }
+
+    function deleteRoutine(routineId) {
+      meta.routines = (meta.routines || []).filter(r => r.id !== routineId);
+      if (editingRoutineId === routineId) resetRoutineForm();
+      persist();
+      renderSavedRoutinesList();
+      if (document.getElementById('entryModal').classList.contains('flex')) {
+        renderQuickRoutines();
+      }
+      showToast('루틴이 삭제되었습니다.');
+    }
+
+    function resetRoutineForm() {
+      editingRoutineId = null;
+      draftRoutineItems = [];
+      const inp = document.getElementById('routineNameInput');
+      if (inp) inp.value = '';
+      const title = document.getElementById('routineFormTitle');
+      if (title) title.textContent = '새 루틴 만들기';
+      const cancelBtn = document.getElementById('btnCancelRoutineEdit');
+      if (cancelBtn) cancelBtn.classList.add('hidden');
+      renderDraftRoutineItems();
+    }
+
+    function renderSavedRoutinesList() {
+      const c = document.getElementById('savedRoutinesList');
+      if (!c) return;
+      c.innerHTML = '';
+      const routines = Array.isArray(meta.routines) ? meta.routines : [];
+      if (!routines.length) {
+        c.innerHTML = '<p class="text-xs text-slate-400 py-2 text-center border border-dashed border-slate-200 dark:border-slate-700 rounded-xl">저장된 루틴이 없습니다.</p>';
+        return;
+      }
+      routines.forEach(r => {
+        const card = document.createElement('div');
+        card.className = 'p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2';
+        const badges = (r.items || []).map(it => {
+          const ss = it.superset ? `<span class="font-extrabold mr-1">${escapeHtml(it.superset)}</span>` : '';
+          return `<span class="inline-flex items-center px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-slate-700 dark:text-slate-200">${ss}[${escapeHtml(it.part)}] ${escapeHtml(it.name)}</span>`;
+        }).join('');
+        card.innerHTML = `
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-extrabold text-slate-800 dark:text-white">${escapeHtml(r.name)} <span class="text-indigo-500">(${(r.items || []).length}종목)</span></span>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button type="button" onclick="editRoutine('${escapeHtml(r.id)}')" class="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-indigo-600 dark:text-indigo-300">수정</button>
+              <button type="button" onclick="deleteRoutine('${escapeHtml(r.id)}')" class="px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-[11px] font-bold text-rose-600 dark:text-rose-400">삭제</button>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-1.5">${badges}</div>
+        `;
+        c.appendChild(card);
+      });
     }
 
     // 식단·영양제 프리셋 관리
@@ -1817,7 +2570,7 @@
         try {
           const parsed = JSON.parse(ev.target.result);
           if (parsed.entries) entries = parsed.entries;
-          if (parsed.meta) meta = { ...DEFAULT_META, ...parsed.meta };
+          if (parsed.meta) meta = { ...DEFAULT_META, ...parsed.meta, weightPresets: { ...JSON.parse(JSON.stringify(DEFAULT_WEIGHT_PRESETS)), ...(parsed.meta.weightPresets || {}) }, routines: Array.isArray(parsed.meta.routines) ? parsed.meta.routines : [] };
           persist(); renderAll(); closeModal('settingsModal');
           showToast('백업 데이터를 복원했습니다.');
         } catch { showToast('올바른 JSON 파일이 아닙니다.'); }
@@ -1881,7 +2634,7 @@
           },
           cardio: isRest ? null : { type: mod % 2 === 0 ? '천국의 계단' : '러닝', min: mod % 2 === 0 ? 25 : 30, memo: '유산소' },
           meals: { breakfast: ['프로틴 쉐이크'], lunch: ['닭가슴살 150g', '현미밥 100g'], dinner: isDrink ? ['일반식'] : ['샐러드'] },
-          supps: ['크레아틴', '오메가3', '비타민D'],
+          supps: { breakfast: ['크레아틴', '오메가3'], lunch: ['비타민D'], dinner: ['마그네슘'] },
           drink: isDrink,
           drinkMemo: isDrink ? '생맥주 2잔' : '',
           memo: isRest ? '휴식일' : '컨디션 좋음'
