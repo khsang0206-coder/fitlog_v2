@@ -1950,9 +1950,7 @@
       lastSavedHash = remoteStr;
 
       // 화면을 자동으로 다시 그리는 함수가 있으면 실행
-      if (typeof render === "function") render();
-      else if (typeof renderCalendar === "function") renderCalendar();
-      else if (typeof init === "function") init();
+      if (typeof init === "function") init();
     } catch (e) {
       console.error("동기화 불러오기 오류:", e);
     } finally {
