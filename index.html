@@ -1917,75 +1917,120 @@
   const db = getFirestore(app);
   const syncDocRef = doc(db, "fitlog_data", "my_secret_room_1234");
 
-  let isUpdatingFromCloud = false;
+      let isUpdatingFromCloud = false;
+  let hasLoadedFromCloud = false;
   let lastSavedHash = "";
+  let pushTimer = null;
 
-  // 현재 기기의 localStorage 전체를 객체로 묶어 가져오기
+  // 클라우드에 동기화할 실제 데이터 키만 허용 (테마 등 제외)
+  const SYNC_KEYS = ["fitlog_pro_entries_v3", "fitlog_pro_meta_v3"];
+
+  // 허용된 키만 묶어 가져오기
   function getAllLocalData() {
     const data = {};
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (k && !k.startsWith("firebase:")) {
-        data[k] = localStorage.getItem(k);
-      }
-    }
+    SYNC_KEYS.forEach((k) => {
+      const v = localStorage.getItem(k);
+      if (v !== null) data[k] = v;
+    });
     return data;
   }
 
-  // 다른 기기에서 수정한 내용을 실시간으로 받아와 반영
-  onSnapshot(syncDocRef, (snap) => {
-    if (!snap.exists()) return;
-    const remote = snap.data();
-    if (!remote || !remote.payload) return;
-
-    const remoteStr = remote.payload;
-    if (remoteStr === lastSavedHash) return;
-
+  // 빈 기록 데이터인지 판별 (클라우드 덮어쓰기 방지)
+  function hasValidEntries(dataObj) {
+    const rawEntries = dataObj["fitlog_pro_entries_v3"];
+    if (!rawEntries) return false;
     try {
-      const parsed = JSON.parse(remoteStr);
-      isUpdatingFromCloud = true;
-      Object.keys(parsed).forEach((k) => {
-        localStorage.setItem(k, parsed[k]);
-      });
-      lastSavedHash = remoteStr;
-
-      // 화면을 자동으로 다시 그리는 함수가 있으면 실행
-      if (typeof init === "function") init();
-    } catch (e) {
-      console.error("동기화 불러오기 오류:", e);
-    } finally {
-      isUpdatingFromCloud = false;
+      const parsedEntries = JSON.parse(rawEntries);
+      return (
+        parsedEntries !== null &&
+        typeof parsedEntries === "object" &&
+        !Array.isArray(parsedEntries) &&
+        Object.keys(parsedEntries).length > 0
+      );
+    } catch {
+      return false;
     }
-  });
+  }
+
+  // 다른 기기에서 수정한 내용을 실시간으로 받아와 반영
+  onSnapshot(
+    syncDocRef,
+    (snap) => {
+      if (!snap.exists()) {
+        hasLoadedFromCloud = true;
+        return;
+      }
+
+      const remote = snap.data();
+      if (!remote || !remote.payload) {
+        hasLoadedFromCloud = true;
+        return;
+      }
+
+      const remoteStr = remote.payload;
+      if (remoteStr === lastSavedHash) {
+        hasLoadedFromCloud = true;
+        return;
+      }
+
+      try {
+        const parsed = JSON.parse(remoteStr);
+        isUpdatingFromCloud = true;
+        SYNC_KEYS.forEach((k) => {
+          if (typeof parsed[k] === "string") {
+            localStorage.setItem(k, parsed[k]);
+          }
+        });
+        lastSavedHash = remoteStr;
+        hasLoadedFromCloud = true;
+
+        // 메모리 변수 재로드 및 전체 화면 다시 그리기
+        if (typeof init === "function") init();
+      } catch (e) {
+        console.error("동기화 불러오기 오류:", e);
+      } finally {
+        isUpdatingFromCloud = false;
+      }
+    },
+    (err) => {
+      console.error("Firestore onSnapshot 오류:", err);
+    }
+  );
 
   // 내 기기에서 데이터가 바뀌면 자동으로 클라우드에 저장
   async function pushToCloud() {
-    if (isUpdatingFromCloud) return;
+    if (isUpdatingFromCloud || !hasLoadedFromCloud) return;
+
     const currentObj = getAllLocalData();
-    if (Object.keys(currentObj).length === 0) return;
+    if (!hasValidEntries(currentObj)) {
+      console.warn("빈 기록 데이터로 클라우드를 덮어쓰지 않도록 차단했습니다.");
+      return;
+    }
 
     const currentStr = JSON.stringify(currentObj);
     if (currentStr === lastSavedHash) return;
 
-    lastSavedHash = currentStr;
     try {
       await setDoc(syncDocRef, {
         payload: currentStr,
         updatedAt: Date.now()
       });
+      lastSavedHash = currentStr;
     } catch (e) {
       console.error("동기화 저장 오류:", e);
     }
   }
 
-  // localStorage.setItem이 호출될 때마다 자동 업로드 감지
+  // 허용된 데이터 키가 변경될 때만 업로드 예약 (테마 등 무시)
   const originalSetItem = localStorage.setItem;
-  localStorage.setItem = function(key, value) {
+  localStorage.setItem = function (key, value) {
     originalSetItem.apply(this, arguments);
-    if (!isUpdatingFromCloud && key && !key.startsWith("firebase:")) {
-      setTimeout(pushToCloud, 300);
+    if (!isUpdatingFromCloud && hasLoadedFromCloud && SYNC_KEYS.includes(key)) {
+      clearTimeout(pushTimer);
+      pushTimer = setTimeout(pushToCloud, 300);
     }
   };
-</script>
+
+  </script>
 </body>
 </html>
